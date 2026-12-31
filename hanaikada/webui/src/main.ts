@@ -3,7 +3,7 @@ import { createPinia } from 'pinia';
 import { createApp } from 'vue';
 import App from '@/App.vue';
 import { ApiError } from '@/api/client';
-import { launchToken, router } from '@/router';
+import { router } from '@/router';
 import { useAuthStore } from '@/stores/auth';
 import '@/theme/tokens.css';
 
@@ -18,5 +18,5 @@ const queryClient = new QueryClient({
 });
 
 const pinia = createPinia();
-if (launchToken !== null) useAuthStore(pinia).setToken(launchToken);
+useAuthStore(pinia);
 createApp(App).use(pinia).use(router).use(VueQueryPlugin, { queryClient }).mount('#app');

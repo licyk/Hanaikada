@@ -1,6 +1,6 @@
 import { reactive } from 'vue';
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router';
-import { consumeLaunchToken } from '@/host/scope';
+import { bootstrapAccessToken } from '@/stores/auth';
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: '/browse' },
@@ -13,9 +13,7 @@ const routes: RouteRecordRaw[] = [
 ];
 
 // Remove the bootstrap credential before Vue Router captures its first location/history state.
-const launch = typeof window === 'undefined' ? { token: null, cleanUrl: '' } : consumeLaunchToken(window.location.href);
-if (launch.token !== null) window.history.replaceState(null, '', launch.cleanUrl);
-export const launchToken = launch.token;
+if (typeof window !== 'undefined') bootstrapAccessToken();
 
 // Hash history: the UI works at any deployment sub-path with no server-side rewrites.
 export const router = createRouter({ history: createWebHashHistory(), routes });
