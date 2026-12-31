@@ -9,6 +9,7 @@ from typing import Annotated
 
 import typer
 
+from hanaikada.cli.factory import number_option
 from hanaikada.logger import LOGGER_NAME
 
 logger = logging.getLogger(LOGGER_NAME)
@@ -16,7 +17,7 @@ logger = logging.getLogger(LOGGER_NAME)
 
 def webui(
     host: Annotated[str | None, typer.Option(help="Address to bind (default from settings: 127.0.0.1)")] = None,
-    port: Annotated[int | None, typer.Option(min=1, max=65535, help="First port to try (default from settings)")] = None,
+    port: Annotated[int | None, number_option(minimum=1, maximum=65535, help="First port to try (default from settings)")] = None,
     strict_port: Annotated[bool | None, typer.Option("--strict-port/--no-strict-port", help="Fail instead of trying the next port")] = None,
     open_browser: Annotated[bool | None, typer.Option("--open/--no-open", help="Open the web UI in a browser")] = None,
     data_dir: Annotated[Path | None, typer.Option(help="Data directory (settings, database, thumbnail cache)", file_okay=False, resolve_path=True)] = None,

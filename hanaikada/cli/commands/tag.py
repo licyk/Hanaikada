@@ -4,6 +4,7 @@ from typing import Annotated
 
 import typer
 
+from hanaikada.cli.factory import number_option
 from hanaikada.cli.output import console, open_services, parse_path_arg, print_json, print_table
 
 TYPE_HELP = "custom, prompt, lora, model, sampler, platform, size or board"
@@ -12,7 +13,7 @@ TYPE_HELP = "custom, prompt, lora, model, sampler, platform, size or board"
 def tag_list(
     type_: Annotated[str | None, typer.Option("--type", help=TYPE_HELP)] = None,
     query: Annotated[str | None, typer.Option("--query", "-q", help="Only tags whose name contains this")] = None,
-    limit: Annotated[int, typer.Option(min=1, max=5000)] = 100,
+    limit: Annotated[int, number_option(minimum=1, maximum=5000)] = 100,
     json_output: Annotated[bool, typer.Option("--json", help="Print JSON")] = False,
 ) -> None:
     """List tags, most used first."""

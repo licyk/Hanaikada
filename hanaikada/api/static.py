@@ -35,7 +35,7 @@ class SPAStaticFiles(StaticFiles):
         else:
             if response.status_code == 404 and self._accepts_html(scope):
                 response = await super().get_response("index.html", scope)
-        if path.startswith("assets/") and response.status_code == 200:
+        if Path(path).parts[:1] == ("assets",) and response.status_code == 200:
             response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
         else:
             response.headers["Cache-Control"] = "no-cache"

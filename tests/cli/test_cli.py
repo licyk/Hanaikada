@@ -157,7 +157,7 @@ def test_file_commands(runner, indexed, tmp_path):
     assert not (webui / DAY / "again.png").exists()
     out = tmp_path / "exported"
     assert runner.invoke(app, ["export", f"{root_id}:outputs/extras-images/00000.png", "--what", "workflow", "--to", str(out)]).exit_code == 0
-    assert json.loads((out / "00000.workflow.json").read_text())["nodes"]
+    assert json.loads((out / "00000.workflow.json").read_text(encoding="utf-8"))["nodes"]
     assert runner.invoke(app, ["export", str(FIXTURES / "forge_txt2img.png"), "--what", "infotext", "--to", str(out)]).exit_code == 0
     assert (out / "forge_txt2img.txt").read_text().startswith("1girl")
     assert runner.invoke(app, ["export", str(FIXTURES / "forge_txt2img.png"), "--what", "workflow", "--to", str(out)]).exit_code == 1

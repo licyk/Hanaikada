@@ -5,6 +5,7 @@ from typing import Annotated, Any
 
 import typer
 
+from hanaikada.cli.factory import number_option
 from hanaikada.cli.output import console, human_size, open_services, parse_path_arg, print_json, print_table, short
 
 SORT_HELP = "Sort by name, mtime, ctime, size or random"
@@ -26,7 +27,7 @@ def ls(
     location: Annotated[str | None, typer.Argument(help="<root-id>:<folder>, or a folder path inside a root; no argument lists the roots")] = None,
     sort: Annotated[str, typer.Option(help=SORT_HELP)] = "mtime",
     desc: Annotated[bool, typer.Option("--desc/--asc", help="Descending or ascending")] = True,
-    limit: Annotated[int, typer.Option(min=1, help="At most this many files")] = 200,
+    limit: Annotated[int, number_option(minimum=1, help="At most this many files")] = 200,
     recursive: Annotated[bool, typer.Option("--recursive", "-r", help="Include subfolders")] = False,
     all_roots: Annotated[bool, typer.Option("--all-roots", help="The output folders of every root side by side, as the web UI's All folders")] = False,
     json_output: Annotated[bool, typer.Option("--json", help="Print JSON")] = False,

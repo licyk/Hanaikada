@@ -4,6 +4,7 @@ from typing import Annotated
 
 import typer
 
+from hanaikada.cli.factory import number_option
 from hanaikada.cli.output import console, human_size, open_services, parse_path_arg, print_json, print_table, short
 
 IN_CHOICES = ("prompt", "negative", "name", "model", "loras")
@@ -26,7 +27,7 @@ def search(
     max_steps: Annotated[int | None, typer.Option(help="At most this many steps")] = None,
     sort: Annotated[str, typer.Option(help="mtime, ctime, name, size, seed or random")] = "mtime",
     asc: Annotated[bool, typer.Option("--asc", help="Ascending order")] = False,
-    limit: Annotated[int, typer.Option(min=1, max=1000)] = 50,
+    limit: Annotated[int, number_option(minimum=1, maximum=1000)] = 50,
     missing: Annotated[bool, typer.Option("--missing", help="Include files that are gone from disk")] = False,
     json_output: Annotated[bool, typer.Option("--json", help="Print JSON")] = False,
 ) -> None:

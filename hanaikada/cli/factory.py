@@ -4,9 +4,11 @@ The private ``typer._click`` imports are confined to this module. Typer is not p
 so a release that moves them breaks here first; the CLI tests (tree snapshot, ``--debug``) catch it.
 """
 
+import inspect
 import logging
 import os
 from collections.abc import Callable
+from importlib import import_module
 from pathlib import Path
 from typing import Any
 
@@ -32,9 +34,26 @@ def _debug_option_callback(ctx: _click.Context, _param: _click.Parameter, value:
         app_logger.debug("Debug logging enabled")
 
 
+def number_option(*, minimum: int, maximum: int | None = None, **kwargs: Any) -> Any:
+    params = inspect.signature(typer.Option).parameters
+    kwargs["ge" if "ge" in params else "min"] = minimum
+    if maximum is not None:
+        kwargs["le" if "le" in params else "max"] = maximum
+    return typer.Option(**kwargs)
+
+
+def _standalone_option(annotation: type, **kwargs: Any) -> TyperOption:
+    # Typer 0.35 requires a descriptor; older releases (including on Python 3.10) inferred it.
+    if "type_descriptor" in inspect.signature(TyperOption).parameters:
+        coercion = import_module("typer._coercion")
+        kwargs["type_descriptor"] = coercion.resolve_type_descriptor(annotation, typer.models.OptionInfo())
+    return TyperOption(**kwargs)
+
+
 def _make_debug_option() -> TyperOption:
     """A ``--debug`` option that can be attached at any level."""
-    return TyperOption(
+    return _standalone_option(
+        bool,
         param_decls=["--debug"],
         is_flag=True,
         is_eager=True,
@@ -64,7 +83,8 @@ def _data_dir_option_callback(ctx: _click.Context, _param: _click.Parameter, val
 
 def _make_data_dir_option() -> TyperOption:
     """A ``--data-dir`` option that can be attached at any level, before or after the command's name."""
-    return TyperOption(
+    return _standalone_option(
+        str,
         param_decls=["--data-dir"],
         is_eager=True,
         expose_value=False,
