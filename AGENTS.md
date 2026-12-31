@@ -405,5 +405,11 @@ contents. Quiesce scans on removals or moves before changing paths; emit `roots_
 open clients refresh lists, stats, search and tags. `ImageRoot.group` is an optional opaque
 collection label: the UI URL's outer `?scope=...` selects it for a whole browser view;
 unknown groups are empty and never silently broaden. Scope is presentation, not security.
-A URL-encoded `token` in the initial hash route query is consumed before mounting and removed
-from history, so an embedding application can open a token-protected loopback UI without a prompt.
+A URL-encoded `token` in the initial hash route query is consumed before Vue Router captures
+history. The embedding credential stays in page memory and sessionStorage, never overwriting
+a standalone login in localStorage. Reload keeps the per-view credential; a new bootstrap
+replaces it. A view closing or losing its credential does not clear a sibling view's image
+cookie. An unfiltered scoped Search shows the group's indexed images across roots; socket
+connection invalidates data even on the first connection to cover a cold scan completing
+before event subscription. The optional real-browser test in `tests/api/test_embed_browser.py`
+covers initial empty results, cold scan, gallery/preview, sibling views, root removal and reload.

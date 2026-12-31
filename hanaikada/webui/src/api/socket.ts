@@ -51,7 +51,12 @@ export function connectSocket(qc: QueryClient): Socket<Listeners> {
 
   const refreshStatus = () => fetchIndexStatus().then(scan.setStatus).catch(() => undefined);
 
-  socket.on('connect', refreshStatus);
+  // A cold scan can finish between the first REST query and the first socket
+  // connection. Refresh the snapshot *and* data even on the initial connection.
+  socket.on('connect', () => {
+    refreshStatus();
+    for (const key of [['library'], keys.search, keys.tags, keys.indexRoots, keys.settings, keys.images]) invalidate(key);
+  });
   socket.on('scan_started', scan.onStarted);
   socket.on('scan_progress', scan.onProgress);
   socket.on('scan_failed', scan.onFailed);
@@ -80,14 +85,6 @@ export function connectSocket(qc: QueryClient): Socket<Listeners> {
     invalidate(keys.images);
   });
   socket.on('import_progress', (p) => uploads.onServerProgress(p.root_id, p.rel_path, p.bytes_done, p.done));
-  socket.io.on('reconnect', () => {
-    refreshStatus();
-    qc.invalidateQueries({ queryKey: ['library'] });
-    qc.invalidateQueries({ queryKey: keys.search });
-    qc.invalidateQueries({ queryKey: keys.tags });
-    qc.invalidateQueries({ queryKey: keys.indexRoots });
-    qc.invalidateQueries({ queryKey: keys.settings });
-  });
   return socket;
 }
 
