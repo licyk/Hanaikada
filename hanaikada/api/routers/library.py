@@ -46,8 +46,8 @@ class NotLocalError(HanaikadaError):
 
 
 @router.get("/roots", operation_id="list_roots")
-def list_roots(services: ServicesDep) -> list[RootInfo]:
-    return services.library.list_roots()
+def list_roots(services: ServicesDep, group: str | None = None) -> list[RootInfo]:
+    return services.library.list_roots(group)
 
 
 @router.get("/detect-layout", operation_id="detect_layout")
@@ -73,9 +73,9 @@ def remove_root(services: ServicesDep, root_id: str) -> None:
 
 
 @router.get("/combined/entries", operation_id="list_combined_entries")
-def list_combined_entries(services: ServicesDep) -> CombinedListing:
+def list_combined_entries(services: ServicesDep, group: str | None = None) -> CombinedListing:
     """Every root's output folders side by side, as folders; ``library.combined_view`` only decides whether the interface offers it."""
-    return services.library.list_combined()
+    return services.library.list_combined(group)
 
 
 @router.get("/roots/{root_id}/entries", operation_id="list_entries")

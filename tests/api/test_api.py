@@ -223,5 +223,5 @@ def test_open_is_local_only(app, root):
 def test_openapi_carries_the_events(app):
     schema = app.openapi()
     events = schema["components"]["schemas"]["ServerEvents"]["properties"]
-    assert set(events) == {"scan_started", "scan_progress", "scan_completed", "scan_failed", "index_changed", "library_changed", "tags_changed", "import_progress"}
+    assert set(events) == {"scan_started", "scan_progress", "scan_completed", "scan_failed", "index_changed", "library_changed", "roots_changed", "tags_changed", "import_progress"}
     assert all(op.get("operationId") for path in schema["paths"].values() for op in path.values())

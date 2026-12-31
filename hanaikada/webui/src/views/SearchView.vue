@@ -15,6 +15,7 @@ import ParseDialog from '@/components/ParseDialog.vue';
 import SearchForm from '@/components/SearchForm.vue';
 import SelectionBar from '@/components/SelectionBar.vue';
 import { useI18n } from '@/i18n';
+import { group } from '@/host/scope';
 import { type QueryState, decodeQuery, encodeQuery } from '@/search/url';
 import { useDialogsStore } from '@/stores/dialogs';
 import { usePreferencesStore } from '@/stores/preferences';
@@ -92,7 +93,7 @@ async function tagAllResults() {
     const all: ImageItem[] = [];
     let cursor: string | null = null;
     do {
-      const page: SearchPage = await unwrap(api.POST('/api/v1/search', { body: { ...query.value, limit: 1000, cursor } as SearchQuery }));
+      const page: SearchPage = await unwrap(api.POST('/api/v1/search', { params: { query: { group } }, body: { ...query.value, limit: 1000, cursor } as SearchQuery }));
       all.push(...page.items.map(itemFromRecord));
       cursor = page.next_cursor ?? null;
     } while (cursor && all.length < MAX_BULK);

@@ -17,6 +17,7 @@ class RootInfo(Record):
     id: str
     name: str
     path: str
+    group: str | None = None
     layout: LayoutName
     enabled: bool
     index: bool

@@ -71,8 +71,8 @@ def build_where(q: SearchQuery, fts: bool) -> tuple[list[str], dict[str, Any]]:
 
     if not q.include_missing:
         clauses.append("missing_since IS NULL")
-    if q.root_ids:
-        clauses.append(f"root_id IN ({bind_list(q.root_ids)})")
+    if q.root_ids is not None:
+        clauses.append(f"root_id IN ({bind_list(q.root_ids)})" if q.root_ids else "0")
     if q.path_prefix:
         prefix = q.path_prefix.strip("/")
         if prefix:

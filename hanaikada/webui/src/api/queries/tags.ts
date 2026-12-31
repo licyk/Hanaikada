@@ -3,11 +3,12 @@ import { computed, type MaybeRefOrGetter, toValue } from 'vue';
 import { api, unwrap } from '@/api/client';
 import { keys } from '@/api/queries/keys';
 import type { S, TagType } from '@/api/types';
+import { group } from '@/host/scope';
 
 export function useTags(type: MaybeRefOrGetter<TagType | null> = null, q: MaybeRefOrGetter<string> = '', limit = 500) {
   return useQuery({
-    queryKey: computed(() => [...keys.tags, toValue(type), toValue(q), limit] as const),
-    queryFn: () => unwrap(api.GET('/api/v1/tags', { params: { query: { type: toValue(type) ?? undefined, q: toValue(q) || undefined, limit } } })),
+    queryKey: computed(() => [...keys.tags, group, toValue(type), toValue(q), limit] as const),
+    queryFn: () => unwrap(api.GET('/api/v1/tags', { params: { query: { type: toValue(type) ?? undefined, q: toValue(q) || undefined, limit, group } } })),
     placeholderData: (prev) => prev,
     staleTime: 30_000,
   });

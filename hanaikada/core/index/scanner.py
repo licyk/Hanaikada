@@ -13,6 +13,8 @@ import logging
 import os
 import threading
 import time
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -74,6 +76,7 @@ class Scanner:
         self._cond = threading.Condition()
         self._thread: threading.Thread | None = None
         self._stop = False
+        self._paused = False
         self._cancel = threading.Event()
         self.current: Job | None = None
         self.states: dict[str, RootScanState] = {}
@@ -162,15 +165,43 @@ class Scanner:
                 self._cond.wait(remaining if remaining is not None else 0.5)
         return True
 
+    @contextmanager
+    def changing_roots(self, affected: set[str]) -> Generator[None, None, None]:
+        """Quiesce outstanding scans for a root replacement; keep unrelated work queued."""
+        with self._cond:
+            self._paused = True
+            interrupted = self.current
+            if interrupted is not None:
+                self._cancel.set()
+            while self.current is not None:
+                self._cond.wait()
+            self._heap = [entry for entry in self._heap if entry[2].root_id not in affected]
+            heapq.heapify(self._heap)
+            self._keys = {entry[2].key for entry in self._heap}
+        try:
+            yield
+        finally:
+            with self._cond:
+                if interrupted is not None and interrupted.root_id not in affected and interrupted.kind not in ("watch", "files"):
+                    priorities = {"root": PRIORITY_ROOT, "folder": PRIORITY_FOLDER, "reparse": PRIORITY_REPARSE, "thumbs": PRIORITY_THUMBS}
+                    self.submit(interrupted, priorities[interrupted.kind])
+                self._paused = False
+                self._cond.notify_all()
+
     def _next(self) -> Job | None:
         with self._cond:
-            while not self._heap and not self._stop:
+            while (not self._heap or self._paused) and not self._stop:
+                if self._paused:
+                    self._cond.wait()
+                    continue
                 interval = self.index.settings.settings.index.watch_interval
                 timeout = None if interval <= 0 else max(0.5, interval - (time.monotonic() - self._last_watch))
                 self._cond.wait(timeout if timeout is not None else 5.0)
-                if not self._heap and interval > 0 and time.monotonic() - self._last_watch >= interval:
+                if not self._paused and not self._stop and not self._heap and interval > 0 and time.monotonic() - self._last_watch >= interval:
                     self._last_watch = time.monotonic()
-                    return Job("watch", None)
+                    self.current = Job("watch", None)
+                    self._cancel.clear()
+                    return self.current
             if self._stop:
                 return None
             _, _, job = heapq.heappop(self._heap)
@@ -364,7 +395,12 @@ class Scanner:
                 root_path = index.library.root_path(root.id)
             except HanaikadaError:
                 continue
-            for rel, stored in index.folders_of(root.id):
+            known = dict(index.folders_of(root.id))
+            plan = index.library.plan(root.id)
+            for output in plan.outputs:
+                if output.rel not in known and (root_path / output.rel).is_dir():
+                    self.submit(Job("folder", root.id, rel=output.rel), PRIORITY_FOLDER)
+            for rel, stored in known.items():
                 try:
                     current = resolve_in_root(root_path, rel, follow_symlinks=index.library.follow_symlinks).stat().st_mtime_ns
                 except (OSError, HanaikadaError):

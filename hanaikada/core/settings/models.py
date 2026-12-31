@@ -25,6 +25,8 @@ class ImageRoot(Record):
     id: str
     name: str
     path: str
+    group: str | None = None
+    """An opaque group supplied by an embedding application, for a focused library view."""
     layout: LayoutName = "custom"
     enabled: bool = True
     index: bool = True

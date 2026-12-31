@@ -164,6 +164,18 @@ class SettingsService:
     def on_change(self, listener: Callable[[Settings], None]) -> None:
         self._listeners.append(listener)
 
+    def update_overrides(self, patch: dict[str, Any]) -> Settings:
+        """Update the embedding application's effective settings without writing its values to disk."""
+        with self._lock:
+            overrides = _deep_merge(self._overrides, patch)
+            merged = _deep_merge(Settings().model_dump(), _deep_merge(self._file_data, self.env_overrides()))
+            effective = self._validate(_deep_merge(merged, overrides))
+            self._overrides = overrides
+            self._settings = effective
+        for listener in self._listeners:
+            listener(effective)
+        return effective
+
     # -- saving ------------------------------------------------------------
 
     def update(self, patch: dict[str, Any]) -> Settings:

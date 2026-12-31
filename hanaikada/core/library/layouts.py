@@ -148,7 +148,7 @@ def _webui_plan(root: Path) -> LayoutPlan:
             if (root / base).is_dir():
                 outputs.append(OutputFolder(base, None))
                 break
-        if not outputs:
+        if not outputs and not ((root / "webui.py").is_file() and (root / "modules").is_dir()):
             outputs = [OutputFolder("", None)]
     # A root pointing at an outputs folder: label the WebUI's own subfolders.
     labelled: list[OutputFolder] = []
@@ -169,13 +169,17 @@ def _comfyui_plan(root: Path, include_temp: bool) -> LayoutPlan:
             outputs.append(OutputFolder("temp", "temp"))
         else:
             ignored.add("temp")
+    elif (root / "main.py").is_file() and (root / "folder_paths.py").is_file():
+        outputs = []
+        if include_temp and (root / "temp").is_dir():
+            outputs.append(OutputFolder("temp", "temp"))
     else:
         outputs = [OutputFolder("", "output")]
     return LayoutPlan("comfyui", outputs, ignored, {})
 
 
 def _invokeai_plan(root: Path) -> LayoutPlan:
-    if (root / "outputs" / "images").is_dir():
+    if (root / "outputs" / "images").is_dir() or (root / "invokeai.yaml").is_file():
         images, install = "outputs/images", root
     elif (root / "images").is_dir() and not (root / "invokeai.yaml").is_file():
         images, install = "images", root.parent

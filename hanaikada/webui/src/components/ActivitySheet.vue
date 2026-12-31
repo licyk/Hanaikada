@@ -4,6 +4,7 @@ import { useRoots } from '@/api/queries/library';
 import { useIndexMutations, useIndexRoots } from '@/api/queries/index';
 import { formatBytes, formatDate } from '@/format';
 import { useI18n } from '@/i18n';
+import { group } from '@/host/scope';
 import { useScanStore } from '@/stores/scan';
 import { useUploadsStore } from '@/stores/uploads';
 import { AppButton, Badge, Divider, IconButton, ProgressBar, SideSheet, icons, useSnackbar } from '@/ui';
@@ -26,7 +27,8 @@ const rows = computed(() =>
 );
 
 function start(rootId: string | null, full = false, reparse = false) {
-  mutations.scan.mutate({ root_id: rootId, path: null, full, reparse }, { onError: (e) => snackbar.error((e as Error).message) });
+  const ids = rootId === null && group !== undefined ? (roots.data.value ?? []).map((r) => r.id) : [rootId];
+  for (const id of ids) mutations.scan.mutate({ root_id: id, path: null, full, reparse }, { onError: (e) => snackbar.error((e as Error).message) });
 }
 </script>
 
@@ -35,7 +37,7 @@ function start(rootId: string | null, full = false, reparse = false) {
     <div class="sheet">
       <div class="actions">
         <AppButton variant="tonal" :icon="icons.RefreshCw" @click="start(null)">{{ t('scan.scanAll') }}</AppButton>
-        <AppButton v-if="scan.running || scan.queued" variant="text" :icon="icons.Ban" @click="mutations.cancel.mutate()">{{ t('scan.cancel') }}</AppButton>
+        <AppButton v-if="group === undefined && (scan.running || scan.queued)" variant="text" :icon="icons.Ban" @click="mutations.cancel.mutate()">{{ t('scan.cancel') }}</AppButton>
       </div>
       <p v-if="!rows.length" class="muted type-body-medium">{{ t('scan.nothing') }}</p>
       <section v-for="row in rows" :key="row.root.id" class="root">

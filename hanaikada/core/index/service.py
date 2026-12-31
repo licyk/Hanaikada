@@ -649,8 +649,8 @@ class IndexService:
     def stats(self, root_ids: list[str] | None = None) -> Stats:
         where = "missing_since IS NULL"
         params: list[Any] = []
-        if root_ids:
-            where += f" AND root_id IN ({', '.join('?' for _ in root_ids)})"
+        if root_ids is not None:
+            where += f" AND root_id IN ({', '.join('?' for _ in root_ids)})" if root_ids else " AND 0"
             params.extend(root_ids)
         day = "date(mtime_ns / 1000000000, 'unixepoch', 'localtime')"
         per_day = [DayCount(day=r["d"], count=r["n"]) for r in self.db.fetchall(f"SELECT {day} AS d, COUNT(*) AS n FROM images WHERE {where} GROUP BY d ORDER BY d", params)]
@@ -738,9 +738,19 @@ class IndexService:
 
     # -- tags ----------------------------------------------------------------------------------------
 
-    def list_tags(self, tag_type: str | None = None, q: str | None = None, limit: int = 500, include_rare: bool = False) -> list[Tag]:
+    def list_tags(self, tag_type: str | None = None, q: str | None = None, limit: int = 500, include_rare: bool = False, root_ids: list[str] | None = None) -> list[Tag]:
         clauses = []
         params: list[Any] = []
+        source = "tags"
+        if root_ids is not None:
+            match = f"i.root_id IN ({', '.join('?' for _ in root_ids)})" if root_ids else "0"
+            # Custom tag definitions are shared, but counts and derived tags describe this group.
+            source = (
+                "(SELECT t.id, t.name, t.type, t.color, COUNT(i.id) AS count FROM tags t "
+                "LEFT JOIN image_tags it ON it.tag_id = t.id LEFT JOIN images i ON i.id = it.image_id "
+                f"AND i.missing_since IS NULL AND {match} GROUP BY t.id)"
+            )
+            params.extend(root_ids)
         if tag_type:
             if tag_type not in TAG_TYPES:
                 raise ValidationError(f"Unknown tag type: {tag_type}")
@@ -752,9 +762,9 @@ class IndexService:
         if not include_rare:
             clauses.append("(type != 'prompt' OR count >= ?)")
             params.append(self.settings.settings.index.prompt_tag_min_count)
-        clauses.append("(count > 0 OR type IN ('custom', 'board'))")
+        clauses.append("(count > 0 OR type = 'custom')" if root_ids is not None else "(count > 0 OR type IN ('custom', 'board'))")
         rows = self.db.fetchall(
-            f"SELECT * FROM tags WHERE {' AND '.join(clauses)} ORDER BY type = 'custom' DESC, count DESC, name LIMIT ?",
+            f"SELECT * FROM {source} WHERE {' AND '.join(clauses)} ORDER BY type = 'custom' DESC, count DESC, name LIMIT ?",
             [*params, max(1, min(limit, 5000))],
         )
         return [records.tag_from_row(r) for r in rows]

@@ -125,6 +125,17 @@ url = server.start()              # http://127.0.0.1:54123/images
 server.stop()
 ```
 
+With locked roots, the embedding application can replace its entire list at runtime:
+`server.replace_image_roots([ImageRoot(path, id="stable-id", group="collection")])`.
+It can also supply an empty list. Existing IDs retain their index on rename or relocation;
+removed roots stop being tracked without deleting files. Open `server.url + "/?scope=collection#/browse?root=*"`
+for a focused browse, search, tags and statistics view of that root group. An absent group is
+the normal full library; an unknown group stays empty. This is a presentation filter, not an
+additional authorization boundary.
+When supplying an access token, include it in the first navigation's hash-router query
+(`#/browse?root=*&token=...`, URL-encoded): the UI consumes it before routing and removes it
+from the address. It never travels in the initial HTTP request.
+
 ## Security
 
 The server listens on `127.0.0.1` by default and checks the `Host` and `Origin` of every

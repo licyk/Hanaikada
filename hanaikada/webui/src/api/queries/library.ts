@@ -3,8 +3,9 @@ import { computed, type MaybeRefOrGetter, toValue } from 'vue';
 import { api, unwrap } from '@/api/client';
 import { keys } from '@/api/queries/keys';
 import type { ListSort, S } from '@/api/types';
+import { group } from '@/host/scope';
 
-export const useRoots = () => useQuery({ queryKey: keys.roots, queryFn: () => unwrap(api.GET('/api/v1/library/roots')) });
+export const useRoots = () => useQuery({ queryKey: [...keys.roots, group], queryFn: () => unwrap(api.GET('/api/v1/library/roots', { params: { query: { group } } })) });
 
 export const detectLayout = (path: string) => unwrap(api.GET('/api/v1/library/detect-layout', { params: { query: { path } } }));
 
@@ -40,9 +41,9 @@ export function useEntries(rootId: MaybeRefOrGetter<string | null>, path: MaybeR
 /** "All folders": the output folders of every root side by side, fetched only while shown. */
 export function useCombinedEntries(enabled: MaybeRefOrGetter<boolean>) {
   return useQuery({
-    queryKey: keys.combined,
+    queryKey: [...keys.combined, group],
     enabled: computed(() => toValue(enabled)),
-    queryFn: () => unwrap(api.GET('/api/v1/library/combined/entries')),
+    queryFn: () => unwrap(api.GET('/api/v1/library/combined/entries', { params: { query: { group } } })),
     placeholderData: (prev) => prev,
   });
 }

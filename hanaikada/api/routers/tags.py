@@ -16,8 +16,9 @@ def list_tags(
     q: str | None = None,
     limit: int = Query(default=500, ge=1, le=5000),
     include_rare: bool = Query(default=False, description="Also prompt tags below index.prompt_tag_min_count"),
+    group: str | None = None,
 ) -> list[Tag]:
-    return services.index.list_tags(type, q, limit, include_rare)
+    return services.index.list_tags(type, q, limit, include_rare, services.library.group_root_ids(group))
 
 
 @router.post("/tags", operation_id="create_tag", status_code=status.HTTP_201_CREATED)

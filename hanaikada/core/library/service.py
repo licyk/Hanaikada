@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, BinaryIO, cast
 
 from hanaikada.core.errors import ConflictError, HanaikadaError, InvalidPathError, NotFoundError, ValidationError
 from hanaikada.core.events import EventBus
-from hanaikada.core.events.models import ImportProgressEvent, LibraryChangedEvent
+from hanaikada.core.events.models import ImportProgressEvent, LibraryChangedEvent, RootsChangedEvent
 from hanaikada.core.library.companions import invokeai_thumbnail, sidecars_of
 from hanaikada.core.library.fsops import copy_path, move_path, remove_path, rename_no_overwrite
 from hanaikada.core.library.layouts import LayoutPlan, detect_layout, is_ignored_name, plan_for
@@ -179,6 +179,14 @@ class _ZipStream(io.RawIOBase):
         return out
 
 
+def validate_host_roots(specs: list[dict[str, Any]]) -> list[ImageRoot]:
+    roots = [ImageRoot.model_validate(spec) for spec in specs]
+    ids = {root.id for root in roots}
+    if len(ids) != len(roots) or "" in ids or COMBINED_VIEW_ID in ids:
+        raise ValidationError("Host image roots must have distinct, non-reserved IDs")
+    return roots
+
+
 class LibraryService:
     def __init__(self, settings: SettingsService, events: EventBus, thumbnails: ThumbnailService, roots_locked: bool = False) -> None:
         """``roots_locked`` is for a host application that supplies the image folders itself: they
@@ -190,6 +198,7 @@ class LibraryService:
         self.index: IndexService | None = None
         self._plans: dict[tuple[str, str, str, bool], tuple[float, LayoutPlan]] = {}
         self._plans_lock = threading.Lock()
+        self._root_update_lock = threading.Lock()
         self._covers: dict[tuple[str, str], tuple[int, list[CoverImage]]] = {}
         settings.on_change(lambda _s: self.forget_plans())
 
@@ -234,10 +243,46 @@ class LibraryService:
                 outputs = [o.rel for o in self.plan(root.id).outputs]
             except OSError:
                 outputs = []
-        return RootInfo(id=root.id, name=root.name, path=root.path, layout=root.layout, enabled=root.enabled, index=root.index, exists=exists, outputs=outputs)
+        return RootInfo(id=root.id, name=root.name, path=root.path, group=root.group, layout=root.layout, enabled=root.enabled, index=root.index, exists=exists, outputs=outputs)
 
-    def list_roots(self) -> list[RootInfo]:
-        return [self._info(r) for r in self._roots()]
+    def list_roots(self, group: str | None = None) -> list[RootInfo]:
+        return [self._info(r) for r in self._roots() if group is None or r.group == group]
+
+    def group_root_ids(self, group: str | None, selected: list[str] | None = None) -> list[str] | None:
+        if group is None:
+            return selected
+        return [r.id for r in self._roots() if r.group == group and (selected is None or r.id in selected)]
+
+    def replace_host_roots(self, roots: list[ImageRoot]) -> None:
+        if not self.roots_locked:
+            raise ConflictError("Replacing host roots requires locked roots")
+        with self._root_update_lock:
+            old = {r.id: r for r in self._roots()}
+            new = {r.id: r for r in roots}
+            if list(old.values()) == roots:
+                return
+            removed = old.keys() - new.keys()
+            relocated = {key for key in old.keys() & new.keys() if (old[key].path, old[key].layout) != (new[key].path, new[key].layout)}
+            disabled = {key for key in old.keys() & new.keys() if (old[key].enabled and old[key].index) and not (new[key].enabled and new[key].index)}
+            index = self.index
+            # A scanner may still have the old path in its hands. Pause it before changing the
+            # root map so a finished batch cannot put rows from a removed/moved root back.
+            from contextlib import nullcontext
+
+            affected = removed | relocated | disabled
+            with index.scanner.changing_roots(affected) if index is not None and affected else nullcontext():
+                self.settings.update_overrides({"paths": {"roots": [r.model_dump() for r in roots]}})
+                self._covers.clear()
+                if index is not None:
+                    for key in removed:
+                        index.forget_root(key)
+                    for key in relocated:
+                        index.repoint_root(key)
+                    for key, root in new.items():
+                        before = old.get(key)
+                        if root.enabled and root.index and (before is None or key in relocated or not (before.enabled and before.index)):
+                            index.queue_root(key)
+            self.events.publish(RootsChangedEvent())
 
     def get_root(self, root_id: str) -> RootInfo:
         return self._info(self.root(root_id))
@@ -597,7 +642,7 @@ class LibraryService:
 
         return build(target, rel, 0)
 
-    def list_combined(self) -> CombinedListing:
+    def list_combined(self, group: str | None = None) -> CombinedListing:
         """The output folders of every root side by side, as folders only, for Browse's "All folders".
 
         A root that is itself its output folder (a custom root, or one pointed at ``output/``)
@@ -611,6 +656,8 @@ class LibraryService:
         # (root, root path, rel, real path, layout label, whether it is the root itself)
         found: list[tuple[ImageRoot, Path, str, Path, str | None, bool]] = []
         for root in self._roots():
+            if group is not None and root.group != group:
+                continue
             root_path = Path(root.path).expanduser().resolve()
             try:
                 if not root_path.is_dir():

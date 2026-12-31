@@ -54,6 +54,7 @@ class ImageRoot:
     name: str | None = None
     id: str | None = None
     index: bool = True
+    group: str | None = None
 
     def to_settings(self) -> dict[str, Any]:
         path = Path(self.path).expanduser().resolve()
@@ -71,6 +72,7 @@ class ImageRoot:
             "layout": layout,
             "enabled": True,
             "index": self.index,
+            "group": self.group,
         }
 
 
@@ -144,8 +146,11 @@ class HanaikadaServer:
             overrides["library"] = {**(overrides.get("library") or {}), "combined_view": combined_view}
         # Locked roots are an override, so they cannot be edited or lost; unlocked ones are a
         # starting point the user may add to, so they are saved normally at start-up.
-        if image_roots is not None and lock_image_roots:
-            overrides["paths"] = {**(overrides.get("paths") or {}), "roots": [r.to_settings() for r in roots]}
+        if lock_image_roots:
+            from hanaikada.core.library.service import validate_host_roots
+
+            specs = validate_host_roots([r.to_settings() for r in roots])
+            overrides["paths"] = {**(overrides.get("paths") or {}), "roots": [r.model_dump() for r in specs]}
         self._roots = roots
         self._overrides = overrides
 
@@ -154,6 +159,25 @@ class HanaikadaServer:
         self._server: Any = None
         self._thread: threading.Thread | None = None
         self._url: str | None = None
+
+    def replace_image_roots(self, image_roots: Iterable[ImageRoot | str | Path]) -> None:
+        """Replace the entire locked, host-supplied library, without restarting the server.
+
+        IDs stay stable across renames and moves. A removed root stops being tracked; its files
+        are never deleted. An empty iterable means no roots. The caller owns discovery and grouping.
+        """
+        if not self.lock_image_roots:
+            from hanaikada.core.errors import ConflictError
+
+            raise ConflictError("Replacing host roots requires lock_image_roots=True")
+        from hanaikada.core.library.service import validate_host_roots
+
+        roots = [r if isinstance(r, ImageRoot) else ImageRoot(r) for r in image_roots]
+        specs = validate_host_roots([r.to_settings() for r in roots])
+        if self.services is not None:
+            self.services.library.replace_host_roots(specs)
+        self._roots = roots
+        self._overrides["paths"] = {**(self._overrides.get("paths") or {}), "roots": [r.model_dump() for r in specs]}
 
     # -- lifecycle ----------------------------------------------------------
 

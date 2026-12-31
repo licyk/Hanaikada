@@ -2,7 +2,7 @@
 import { computed, onActivated, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError } from '@/api/client';
-import { useSettings } from '@/api/queries/app';
+import { useMeta, useSettings } from '@/api/queries/app';
 import { COMBINED_VIEW_ID } from '@/api/queries/keys';
 import { useCombinedEntries, useEntries, useRoots } from '@/api/queries/library';
 import { useFacets, useSearch } from '@/api/queries/search';
@@ -17,6 +17,7 @@ import RootDialog from '@/components/RootDialog.vue';
 import SelectionBar from '@/components/SelectionBar.vue';
 import { parentPath, pathSegments } from '@/format';
 import { useI18n } from '@/i18n';
+import { group } from '@/host/scope';
 import { samplerLabel } from '@/metadata/samplers';
 import { useDialogsStore } from '@/stores/dialogs';
 import { usePreferencesStore } from '@/stores/preferences';
@@ -37,13 +38,14 @@ const snackbar = useSnackbar();
 const actions = useImageActions();
 const roots = useRoots();
 const settings = useSettings();
+const meta = useMeta();
 const customTags = useCustomTags();
 const selection = useSelection();
 const windowClass = useWindowClass();
 const wide = computed(() => windowClass.value !== 'compact' && windowClass.value !== 'medium');
 
 const str = (v: unknown) => (typeof v === 'string' ? v : null);
-const rootId = ref<string | null>(str(route.query.root) ?? prefs.prefs.lastRoot);
+const rootId = ref<string | null>(str(route.query.root) ?? (group === undefined ? prefs.prefs.lastRoot : null));
 const path = ref(str(route.query.path) ?? '');
 const flat = ref(route.query.flat === '1');
 const seed = ref(Math.floor(Math.random() * 2 ** 31));
@@ -84,7 +86,7 @@ function writeUrl() {
 }
 onActivated(writeUrl);
 watch([rootId, path, flat], ([r, p], [pr, pp]) => {
-  if (r) prefs.prefs.lastRoot = r;
+  if (r && group === undefined) prefs.prefs.lastRoot = r;
   writeUrl();
   if (!selection.keep.value) selection.clear();
   filters.platform = filters.model = filters.sampler = null;
@@ -105,7 +107,7 @@ watch(
 const root = computed(() => roots.data.value?.find((r) => r.id === rootId.value) ?? null);
 const combined = useCombinedEntries(isCombined);
 const listingOptions = computed(() => ({ sort: prefs.prefs.sort, desc: prefs.prefs.desc, seed: prefs.prefs.sort === 'random' ? seed.value : undefined }));
-const entries = useEntries(() => (isCombined.value ? null : rootId.value), path, listingOptions, () => !flat.value);
+const entries = useEntries(() => (isCombined.value || (group !== undefined && !root.value) ? null : rootId.value), path, listingOptions, () => !flat.value);
 
 // Flatten mode: the grid becomes a search for everything below this folder.
 const searchQuery = computed(() => ({
@@ -307,8 +309,8 @@ onBeforeUnmount(() => stopUploads());
 
 <template>
   <div class="browse">
-    <EmptyState v-if="roots.data.value && !roots.data.value.length" :icon="icons.Blossom" :title="t('browse.noRoots')" :text="t('browse.noRootsText')">
-      <AppButton :icon="icons.FolderPlus" @click="rootDialogOpen = true">{{ t('browse.addRoot') }}</AppButton>
+    <EmptyState v-if="roots.data.value && !roots.data.value.length" :icon="icons.Blossom" :title="t('browse.noRoots')" :text="group !== undefined || meta.data.value?.roots_locked ? undefined : t('browse.noRootsText')">
+      <AppButton v-if="group === undefined && meta.data.value?.roots_locked === false" :icon="icons.FolderPlus" @click="rootDialogOpen = true">{{ t('browse.addRoot') }}</AppButton>
     </EmptyState>
 
     <template v-else>

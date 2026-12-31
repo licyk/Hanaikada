@@ -67,6 +67,9 @@ export function connectSocket(qc: QueryClient): Socket<Listeners> {
     invalidate(keys.search);
     for (const path of [...(e.updated ?? []), ...(e.removed ?? [])]) invalidate(keys.imageByPath(e.root_id, path));
   });
+  socket.on('roots_changed', () => {
+    for (const key of [['library'], keys.search, keys.tags, keys.settings, keys.indexRoots, keys.images]) invalidate(key);
+  });
   socket.on('library_changed', (e) => {
     invalidate(keys.entries(e.root_id, e.rel_path));
     invalidate(keys.tree(e.root_id, e.rel_path));
@@ -81,6 +84,9 @@ export function connectSocket(qc: QueryClient): Socket<Listeners> {
     refreshStatus();
     qc.invalidateQueries({ queryKey: ['library'] });
     qc.invalidateQueries({ queryKey: keys.search });
+    qc.invalidateQueries({ queryKey: keys.tags });
+    qc.invalidateQueries({ queryKey: keys.indexRoots });
+    qc.invalidateQueries({ queryKey: keys.settings });
   });
   return socket;
 }

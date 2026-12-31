@@ -1172,6 +1172,8 @@ export interface components {
             name: string;
             /** Path */
             path: string;
+            /** Group */
+            group: string | null;
             /**
              * Layout
              * @default custom
@@ -1514,6 +1516,8 @@ export interface components {
             name: string;
             /** Path */
             path: string;
+            /** Group */
+            group: string | null;
             /**
              * Layout
              * @enum {string}
@@ -1585,6 +1589,8 @@ export interface components {
             /** Index */
             index?: boolean | null;
         };
+        /** RootsChangedEvent */
+        RootsChangedEvent: Record<string, never>;
         /** ScanCompletedEvent */
         ScanCompletedEvent: {
             /** Root Id */
@@ -1756,6 +1762,7 @@ export interface components {
             import_progress: components["schemas"]["ImportProgressEvent"];
             index_changed: components["schemas"]["IndexChangedEvent"];
             library_changed: components["schemas"]["LibraryChangedEvent"];
+            roots_changed: components["schemas"]["RootsChangedEvent"];
             scan_completed: components["schemas"]["ScanCompletedEvent"];
             scan_failed: components["schemas"]["ScanFailedEvent"];
             scan_progress: components["schemas"]["ScanProgressEvent"];
@@ -2228,7 +2235,9 @@ export interface operations {
     };
     list_roots: {
         parameters: {
-            query?: never;
+            query?: {
+                group?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2278,6 +2287,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -2557,7 +2575,9 @@ export interface operations {
     };
     list_combined_entries: {
         parameters: {
-            query?: never;
+            query?: {
+                group?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -2607,6 +2627,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4136,7 +4165,9 @@ export interface operations {
     };
     search_images: {
         parameters: {
-            query?: never;
+            query?: {
+                group?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4272,7 +4303,9 @@ export interface operations {
     };
     search_facets: {
         parameters: {
-            query?: never;
+            query?: {
+                group?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -4343,6 +4376,7 @@ export interface operations {
         parameters: {
             query?: {
                 root_id?: string[] | null;
+                group?: string | null;
             };
             header?: never;
             path?: never;
@@ -4414,6 +4448,7 @@ export interface operations {
                 limit?: number;
                 /** @description Also prompt tags below index.prompt_tag_min_count */
                 include_rare?: boolean;
+                group?: string | null;
             };
             header?: never;
             path?: never;

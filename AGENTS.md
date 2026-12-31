@@ -395,3 +395,15 @@ and model are set wherever the format has them. vitest + vue-tsc cover the web r
   Windows Python; Windows untested overall.
 - The web UI was driven in headless Chromium only (not Firefox or Safari; no desktop file drop).
 - A zip download is assembled in browser memory before it is saved.
+
+### Dynamic embedded roots
+
+`HanaikadaServer.replace_image_roots(...)` atomically replaces pinned roots when
+`lock_image_roots=True`; only the embedding application can do it, and an empty list is valid.
+IDs survive renames and moves; removed roots forget library/index records, never filesystem
+contents. Quiesce scans on removals or moves before changing paths; emit `roots_changed` so
+open clients refresh lists, stats, search and tags. `ImageRoot.group` is an optional opaque
+collection label: the UI URL's outer `?scope=...` selects it for a whole browser view;
+unknown groups are empty and never silently broaden. Scope is presentation, not security.
+A URL-encoded `token` in the initial hash route query is consumed before mounting and removed
+from history, so an embedding application can open a token-protected loopback UI without a prompt.

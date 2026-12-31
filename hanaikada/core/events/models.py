@@ -78,6 +78,10 @@ class LibraryChangedEvent(EventBase):
     rel_path: str = ""
 
 
+class RootsChangedEvent(EventBase):
+    __event_name__ = "roots_changed"
+
+
 class TagsChangedEvent(EventBase):
     __event_name__ = "tags_changed"
     tag_ids: list[int] = Field(default_factory=list)

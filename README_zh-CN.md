@@ -122,6 +122,14 @@ url = server.start()              # http://127.0.0.1:54123/images
 server.stop()
 ```
 
+锁定根目录时，嵌入方可以运行中调用
+`server.replace_image_roots([ImageRoot(path, id="stable-id", group="collection")])`
+整量替换目录（允许空列表）。稳定 ID 保留重命名或迁移后的索引；不再跟踪的目录只移除库与索引记录，
+不删除任何实际文件。用 `server.url + "/?scope=collection#/browse?root=*"` 打开该组专属浏览、
+搜索、标签和统计视图，不传 scope 显示全库，未知组为空。scope 是展示范围，不是独立的权限隔离。
+需要访问令牌时可将 URL 编码后的 token 放到首次打开的 hash 路由查询参数
+（例如 `#/browse?root=*&token=...`）；前端路由启动前读取并清除 URL 中的 token，不会在首次 HTTP 请求中发送它。
+
 ## 安全
 
 服务器默认监听 `127.0.0.1`，并检查每个请求的 `Host` 和 `Origin`。要监听其他地址，请先设置访问令牌

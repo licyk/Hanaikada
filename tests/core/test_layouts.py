@@ -91,3 +91,19 @@ def test_detection(tmp_path):
 def test_ignored_names():
     assert all(is_ignored_name(n) for n in (".hidden", "a.tmp", "b.part", "c.incomplete", "Thumbs.db"))
     assert not is_ignored_name("image.png")
+
+
+def test_installations_without_outputs_do_not_scan_source_tree(tmp_path):
+    webui = tmp_path / "webui"
+    (webui / "modules").mkdir(parents=True)
+    (webui / "webui.py").touch()
+    comfy = tmp_path / "comfy"
+    comfy.mkdir()
+    (comfy / "main.py").touch()
+    (comfy / "folder_paths.py").touch()
+    invokeai = tmp_path / "invokeai"
+    invokeai.mkdir()
+    (invokeai / "invokeai.yaml").touch()
+    assert plan_for("sd-webui", webui).outputs == []
+    assert plan_for("comfyui", comfy).outputs == []
+    assert not plan_for("invokeai", invokeai).dir_indexed("models")

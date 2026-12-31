@@ -210,3 +210,128 @@ def test_mounted_ui_is_served(tmp_path, monkeypatch):
             assert client.get("/missing.js").status_code == 404
     finally:
         services.close()
+
+
+def test_dynamic_locked_roots_preserve_files_and_scope_views(tmp_path):
+    import httpx
+
+    from hanaikada.core.events.models import RootsChangedEvent
+    from hanaikada.core.index.models import SearchQuery
+    from tests.helpers import INFOTEXT, write_png
+
+    a, b, c = (tmp_path / name for name in ("a", "b", "c"))
+    for directory in (a, b, c):
+        directory.mkdir()
+        write_png(directory / "image.png", {"parameters": INFOTEXT})
+    first = ImageRoot(a, id="a", name="first", group="one")
+    second = ImageRoot(b, id="b", group="one")
+    third = ImageRoot(c, id="c", group="two")
+    server = HanaikadaServer(data_dir=tmp_path / "data", lock_image_roots=True, combined_view=True, port=0, access_token="secret")
+    server.replace_image_roots([first, third])
+    with server:
+        services = server.services
+        assert services is not None
+        assert services.index.wait_idle(20)
+        events = []
+        services.events.subscribe(events.append)
+        with httpx.Client(base_url=server.url, trust_env=False, headers={"Authorization": "Bearer secret"}) as client:
+            assert client.get("/api/v1/library/roots").status_code == 200
+            assert client.get("/api/v1/library/roots", params={"group": "one"}).json()[0]["id"] == "a"
+            server.replace_image_roots([first, second, third])
+            assert services.index.wait_idle(20)
+            assert [r["id"] for r in client.get("/api/v1/library/roots", params={"group": "one"}).json()] == ["a", "b"]
+            assert len(client.get("/api/v1/library/combined/entries", params={"group": "one"}).json()["folders"]) == 2
+            assert client.post("/api/v1/search", params={"group": "one"}, json={}).json()["total"] == 2
+            assert client.post("/api/v1/search", params={"group": "one"}, json={"root_ids": ["c"]}).json()["total"] == 0
+            assert client.get("/api/v1/search/stats", params={"group": "one"}).json()["total"] == 2
+            assert client.get("/api/v1/search/stats", params={"group": "absent"}).json()["total"] == 0
+            assert client.post("/api/v1/search/facets", params={"group": "absent"}, json={}).json()["platforms"] == []
+            assert client.get("/api/v1/tags", params={"group": "one", "type": "model"}).json()[0]["count"] == 2
+            assert client.get("/api/v1/tags", params={"group": "absent", "type": "model"}).json() == []
+            assert client.get("/api/v1/library/roots", params={"group": "absent"}).json() == []
+            assert client.post("/api/v1/search", params={"group": "absent"}, json={}).json()["total"] == 0
+
+            image_id = services.index.search(SearchQuery(root_ids=["a"])).items[0].id
+            renamed = ImageRoot(a, id="a", name="renamed", group="one")
+            server.replace_image_roots([renamed, second, third])
+            assert services.index.search(SearchQuery(root_ids=["a"])).items[0].id == image_id
+            assert client.get("/api/v1/library/roots", params={"group": "one"}).json()[0]["name"] == "renamed"
+            moved = tmp_path / "moved"
+            a.rename(moved)
+            server.replace_image_roots([ImageRoot(moved, id="a", name="renamed", group="one"), third])
+            assert services.index.wait_idle(20)
+            assert services.index.search(SearchQuery(root_ids=["a"])).items[0].id == image_id
+            assert services.index.search(SearchQuery(root_ids=["b"])).items == []
+            assert (b / "image.png").is_file()
+            assert client.delete("/api/v1/library/roots/a").status_code == 409
+            server.replace_image_roots([third])
+            assert (moved / "image.png").is_file()
+            assert client.get("/api/v1/library/roots", params={"group": "one"}).json() == []
+            assert client.post("/api/v1/search", params={"group": "one"}, json={}).json()["total"] == 0
+            assert client.post("/api/v1/search", json={}).json()["total"] == 1
+            server.replace_image_roots([])
+            assert client.post("/api/v1/search", json={}).json()["total"] == 0
+        assert sum(isinstance(e, RootsChangedEvent) for e in events) == 5
+        assert (c / "image.png").is_file()
+        assert not services.settings.path.exists()
+
+
+def test_dynamic_roots_require_locked_and_reject_duplicate_ids(tmp_path):
+    from hanaikada.core.errors import ValidationError
+
+    with pytest.raises(ConflictError):
+        HanaikadaServer(data_dir=tmp_path).replace_image_roots([])
+    server = HanaikadaServer(data_dir=tmp_path, lock_image_roots=True)
+    with pytest.raises(ValidationError, match="distinct"):
+        server.replace_image_roots([ImageRoot(tmp_path, id="same"), ImageRoot(tmp_path, id="same")])
+    assert server.services is None
+
+
+def test_replacing_during_scan_cannot_restore_removed_root(tmp_path):
+    import threading
+
+    from hanaikada.core.events.models import ScanStartedEvent
+    from hanaikada.core.index.models import SearchQuery
+    from tests.helpers import INFOTEXT, write_png
+
+    root = tmp_path / "images"
+    root.mkdir()
+    for i in range(60):
+        write_png(root / f"{i}.png", {"parameters": INFOTEXT})
+    server = HanaikadaServer(
+        data_dir=tmp_path / "data", image_roots=[ImageRoot(root, id="r")], lock_image_roots=True, port=0, settings={"index": {"scan_on_start": False, "watch_interval": 0}}
+    )
+    with server:
+        services = server.services
+        assert services is not None
+        started = threading.Event()
+        services.events.subscribe(lambda event: started.set() if isinstance(event, ScanStartedEvent) else None)
+        assert services.index.queue_root("r")
+        assert started.wait(5)
+        server.replace_image_roots([])
+        assert services.index.wait_idle(10)
+        assert services.index.search(SearchQuery(include_missing=True)).items == []
+        assert services.index.roots_summary() == []
+        assert len(list(root.glob("*.png"))) == 60
+
+
+def test_new_output_folders_are_watched_after_tracking_an_empty_install(tmp_path):
+    from hanaikada.core.index.models import SearchQuery
+    from tests.helpers import INFOTEXT, write_png
+
+    core = tmp_path / "comfy"
+    core.mkdir()
+    (core / "main.py").touch()
+    (core / "folder_paths.py").touch()
+    write_png(core / "source-preview.png", {"parameters": INFOTEXT})
+    with HanaikadaServer(data_dir=tmp_path / "data", image_roots=[ImageRoot(core, id="r", layout="comfyui")], lock_image_roots=True, port=0) as server:
+        services = server.services
+        assert services is not None and services.index.wait_idle(10)
+        assert services.index.search(SearchQuery()).items == []
+        (core / "output").mkdir()
+        write_png(core / "output" / "generated.png", {"parameters": INFOTEXT})
+        # The layout plan is cached for 30 seconds; expire it without making the test wait.
+        services.library.forget_plans()
+        services.index.scanner.watch()
+        assert services.index.wait_idle(10)
+        assert [row.name for row in services.index.search(SearchQuery()).items] == ["generated.png"]
