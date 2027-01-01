@@ -335,3 +335,12 @@ def test_new_output_folders_are_watched_after_tracking_an_empty_install(tmp_path
         services.index.scanner.watch()
         assert services.index.wait_idle(10)
         assert [row.name for row in services.index.search(SearchQuery()).items] == ["generated.png"]
+
+
+def test_host_origins_exposed_in_app_meta(tmp_path):
+    import httpx
+
+    origins = ["http://tauri.localhost", "tauri://localhost"]
+    with HanaikadaServer(data_dir=tmp_path / "data", host_origins=origins, port=0) as server, httpx.Client(base_url=server.url, trust_env=False) as client:
+        meta = client.get("/api/v1/app/meta").json()
+        assert meta["host_origins"] == origins

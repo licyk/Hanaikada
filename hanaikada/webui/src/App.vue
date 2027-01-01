@@ -12,6 +12,7 @@ import RenameDialog from '@/components/RenameDialog.vue';
 import TagPickerDialog from '@/components/TagPickerDialog.vue';
 import TransferDialog from '@/components/TransferDialog.vue';
 import Viewer from '@/components/Viewer.vue';
+import { useMeta } from '@/api/queries/app';
 import { useI18n } from '@/i18n';
 import { addressOf } from '@/router';
 import { usePreferencesStore } from '@/stores/preferences';
@@ -23,6 +24,8 @@ import { AppShell, IconButton, TRANSITIONS, icons, type NavItem } from '@/ui';
 
 const { t, locale } = useI18n();
 const qc = useQueryClient();
+const meta = useMeta();
+const hostStore = useHostStore();
 const prefs = usePreferencesStore();
 const scan = useScanStore();
 const uploads = useUploadsStore();
@@ -30,11 +33,18 @@ const uploads = useUploadsStore();
 const themeOptions = () => ({ mode: prefs.prefs.theme, sourceColor: prefs.prefs.sourceColor, contrast: prefs.prefs.contrast });
 watch(() => [prefs.prefs.theme, prefs.prefs.sourceColor, prefs.prefs.contrast], () => applyTheme(themeOptions()), { immediate: true });
 watch(locale, (l) => (document.documentElement.lang = l), { immediate: true });
+watch(
+  () => meta.data.value?.host_origins,
+  (origins) => {
+    if (origins?.length) hostStore.setAllowedOrigins(origins);
+  },
+  { immediate: true },
+);
 const stopTheme = watchSystemTheme(themeOptions);
 
 onMounted(() => {
-  // Framed by the SD WebUI or ComfyUI extension: learn what it takes ("Send to …").
-  useHostStore().connect();
+  // Framed by the SD WebUI, ComfyUI, or a desktop shell: learn what it takes ("Send to …").
+  hostStore.connect(meta.data.value?.host_origins ?? []);
   connectSocket(qc);
   prefs.loadFromServer();
 });

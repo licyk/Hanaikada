@@ -94,6 +94,7 @@ class HanaikadaServer:
         public_base_url: str | None = None,
         open_browser: bool = False,
         access_token: str | None = None,
+        host_origins: Iterable[str] | None = None,
         settings: dict[str, Any] | None = None,
         log_level: str = "warning",
     ) -> None:
@@ -139,6 +140,10 @@ class HanaikadaServer:
             server_overrides["host"] = host
         if access_token is not None:
             server_overrides["access_token"] = access_token
+        if host_origins is not None:
+            existing_origins = list(server_overrides.get("allowed_origins") or [])
+            merged_origins = list(dict.fromkeys([*existing_origins, *(o.strip().rstrip("/") for o in host_origins if o and o.strip())]))
+            server_overrides["allowed_origins"] = merged_origins
         server_overrides["open_browser"] = open_browser
         if server_overrides:
             overrides["server"] = server_overrides

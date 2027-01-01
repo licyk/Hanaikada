@@ -79,6 +79,35 @@ describe('host bridge', () => {
     await expect(bridge.send('txt2img', payload)).resolves.toEqual({ ok: false, message: 'no host' });
     bridge.stop();
   });
+
+  it('supports server-trusted cross-origin parents, ignores wildcard, and locks peerOrigin', async () => {
+    const { bridge, posted, onHost, from } = setup();
+    const tauriOrigin = 'http://tauri.localhost';
+    bridge.setAllowedOrigins(['*', `${tauriOrigin}/`]);
+    expect(posted.at(-1)).toEqual({ ns: NS, v: PROTOCOL, type: 'hello', app: 'hanaikada', origin: tauriOrigin });
+
+    // Untrusted origin is still rejected
+    from({ ns: NS, v: PROTOCOL, type: 'host', host: { name: 'evil', targets: [{ id: 'workflow' }] } }, undefined, 'http://evil.example');
+    expect(onHost).not.toHaveBeenCalled();
+
+    // Trusted cross-origin parent answers and becomes peerOrigin
+    from(
+      { ns: NS, v: PROTOCOL, type: 'host', host: { name: 'hanafubuki', targets: [{ id: 'workflow', needs: ['workflow', 'file'] }] } },
+      undefined,
+      tauriOrigin,
+    );
+    expect(onHost).toHaveBeenCalledWith({
+      name: 'hanafubuki',
+      label: undefined,
+      targets: [{ id: 'workflow', label: undefined, kinds: undefined, platforms: undefined, needs: ['workflow', 'file'] }],
+    });
+
+    const sent = bridge.send('workflow', payload);
+    const request = posted.at(-1)!;
+    expect(request.origin).toBe(tauriOrigin);
+    from({ ns: NS, v: PROTOCOL, type: 'result', id: request.id, ok: true }, undefined, tauriOrigin);
+    await expect(sent).resolves.toEqual({ ok: true, message: undefined });
+  });
 });
 
 describe('host offers', () => {

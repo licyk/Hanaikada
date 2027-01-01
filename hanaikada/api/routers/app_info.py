@@ -35,6 +35,8 @@ class AppMeta(Record):
     trash_location: str
     api_prefix: str
     data_dir: str
+    host_origins: list[str]
+    """Additional trusted framing parent origins allowed to speak the host postMessage bridge."""
 
 
 @router.get("/version", operation_id="get_app_version")
@@ -60,4 +62,5 @@ def get_meta(request: Request, services: ServicesDep) -> AppMeta:
         trash_location=services.library.trash_location(),
         api_prefix=getattr(request.app.state, "api_prefix", "") or "",
         data_dir=str(services.settings.data_dir),
+        host_origins=list(services.settings.settings.server.allowed_origins),
     )

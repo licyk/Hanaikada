@@ -119,12 +119,36 @@ export function useImageActions() {
     if (!target) return;
     const label = targetLabel(target);
     const needsText = !target.needs?.length || target.needs.includes('infotext');
+    const needsWorkflow = !!target.needs?.includes('workflow');
     const infotext = needsText && item.kind === 'image' ? await infotextFor(item).catch(() => null) : null;
+    let workflow: { format: 'workflow' | 'prompt'; raw: string; filename: string } | null = null;
+    let recordId: number | undefined;
+    let chunks: string[] | undefined;
+    if (needsWorkflow && item.kind === 'image') {
+      const d = await detail(item).catch(() => null);
+      if (d) {
+        recordId = d.record.id;
+        chunks = d.chunks;
+        const key = (['workflow', 'prompt'] as const).find((k) => d.chunks.includes(k));
+        if (key) {
+          const raw = await fetch(chunkUrl(d.record.id, key, true))
+            .then((r) => (r.ok ? r.text() : null))
+            .catch(() => null);
+          if (raw) {
+            const stem = item.name.replace(/\.[^.]+$/, '') || 'workflow';
+            workflow = { format: key, raw, filename: `${stem}.json` };
+          }
+        }
+      }
+    }
     const url = new URL(fileUrl(item.rootId, item.path, item.version), window.location.href).href;
     const result = await host.send(target, {
       item: { root_id: item.rootId, path: item.path, name: item.name, kind: item.kind, url, version: item.version, size: item.size },
       infotext,
       platform: item.image?.platform ?? null,
+      workflow,
+      record_id: recordId,
+      chunks,
     });
     if (result.ok) snackbar.show(t('send.sent', { target: label }));
     else snackbar.error(t('send.failed', { target: label, message: result.message ?? '' }));

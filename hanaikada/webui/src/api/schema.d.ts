@@ -826,6 +826,8 @@ export interface components {
             api_prefix: string;
             /** Data Dir */
             data_dir: string;
+            /** Host Origins */
+            host_origins: string[];
         };
         /** AppVersion */
         AppVersion: {
